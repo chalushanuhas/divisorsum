@@ -1,17 +1,11 @@
-import os
 import sys
-from math import gcd
+from math import gcd, isqrt
+from os import listdir, makedirs
 
-# Primes below 100, trial-divided out first; what is left has no factor below
-# 101, so the primality test below needs no small-factor loop.
-SMALL = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61,
-         67, 71, 73, 79, 83, 89, 97)
+SMALL = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97)
 
 
-def is_prime(n):
-    # Deterministic Miller-Rabin for n < 2^64 (known seven-base set).
-    if n < 2:
-        return False
+def prime(n):
     d = n - 1
     s = (d & -d).bit_length() - 1
     d >>= s
@@ -30,8 +24,7 @@ def is_prime(n):
     return True
 
 
-def pollard(n):
-    # Brent's Pollard rho; a fresh constant whenever a cycle closes empty.
+def rho(n):
     c = 1
     while True:
         y, r, q, g = 2, 1, 1, 1
@@ -42,11 +35,11 @@ def pollard(n):
             k = 0
             while k < r and g == 1:
                 ys = y
-                for _ in range(min(128, r - k)):
+                for _ in range(min(256, r - k)):
                     y = (y * y + c) % n
                     q = q * (x - y) % n
                 g = gcd(q, n)
-                k += 128
+                k += 256
             r <<= 1
         if g == n:
             g = 1
@@ -59,12 +52,17 @@ def pollard(n):
 
 
 def factor(n, out):
-    if n == 1:
+    r = isqrt(n)
+    if r * r == n:
+        sub = {}
+        factor(r, sub)
+        for p, e in sub.items():
+            out[p] = out.get(p, 0) + 2 * e
         return
-    if is_prime(n):
+    if prime(n):
         out[n] = out.get(n, 0) + 1
         return
-    d = pollard(n)
+    d = rho(n)
     factor(d, out)
     factor(n // d, out)
 
@@ -84,32 +82,25 @@ def sigma(n):
             factor(n, out)
     total = 1
     for p, e in out.items():
-        total *= (p ** (e + 1) - 1) // (p - 1)
+        total *= p + 1 if e == 1 else (p ** (e + 1) - 1) // (p - 1)
     return total
 
 
-def main():
-    in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    try:
-        names = sorted(os.listdir(in_dir))
-    except OSError:
-        names = []
-    if names:
-        with open(os.path.join(in_dir, names[0]), "rb") as fh:
-            data = fh.read()
-    else:
-        data = sys.stdin.buffer.read()
-    nums = list(map(int, data.split()))
-    text = "\n".join(str(sigma(x)) for x in nums[1:1 + nums[0]]) + "\n" if nums else ""
-    if names:
-        os.makedirs(out_dir, exist_ok=True)
-        name = names[0][:-3] + ".out" if names[0].endswith(".in") else names[0] + ".out"
-        with open(os.path.join(out_dir, name), "w") as fh:
-            fh.write(text)
-    else:
-        sys.stdout.write(text)
-
-
-if __name__ == "__main__":
-    main()
+try:
+    names = sorted(listdir("/input"))
+except OSError:
+    names = []
+data = open("/input/" + names[0], "rb").read() if names else sys.stdin.buffer.read()
+nums = list(map(int, data.split()))
+cache = {}
+ans = []
+for x in nums[1 : 1 + nums[0]] if nums else []:
+    if x not in cache:
+        cache[x] = sigma(x)
+    ans.append(str(cache[x]))
+text = "\n".join(ans) + "\n" if ans else ""
+if names:
+    makedirs("/output", exist_ok=True)
+    open("/output/" + names[0].replace(".in", ".out"), "w").write(text)
+else:
+    sys.stdout.write(text)
